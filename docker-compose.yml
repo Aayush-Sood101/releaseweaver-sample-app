@@ -1,0 +1,143 @@
+x-app-env: &app-env
+  DATABASE_URL: ${DATABASE_URL:?copy .env.example to .env}
+  KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-redpanda:9092}
+  ORDER_TOPIC: ${ORDER_TOPIC:-order.created}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  KAFKA_CLIENT_ID: ${KAFKA_CLIENT_ID:-reference}
+
+x-app-dependencies: &app-dependencies
+  postgres:
+    condition: service_healthy
+  redpanda:
+    condition: service_healthy
+  migrate:
+    condition: service_completed_successfully
+  redpanda-init:
+    condition: service_completed_successfully
+
+x-app: &app
+  init: true
+  stop_grace_period: 15s
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=5).close()"]
+    interval: 2s
+    timeout: 6s
+    retries: 25
+    start_period: 5s
+
+services:
+  postgres:
+    image: postgres:17.9-bookworm
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?copy .env.example to .env}
+      POSTGRES_USER: ${POSTGRES_USER:?copy .env.example to .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v25.3.17
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=768M
+      - --kafka-addr=0.0.0.0:9092
+      - --advertise-kafka-addr=redpanda:9092
+      - --set
+      - redpanda.auto_create_topics_enabled=false
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health", "--exit-when-healthy", "-X", "brokers=localhost:9092"]
+      interval: 2s
+      timeout: 6s
+      retries: 25
+      start_period: 5s
+
+  redpanda-init:
+    image: docker.redpanda.com/redpandadata/redpanda:v25.3.17
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    entrypoint: ["rpk"]
+    command: >-
+      topic create order.created --partitions 3 --replicas 1
+      --topic-config retention.ms=604800000 --if-not-exists -X brokers=redpanda:9092
+
+  migrate:
+    image: ${ORDER_IMAGE:-releaseweaver-sample-order}-migrate:${ORDER_VERSION:-${VERSION:-v1}}
+    build: &order-build
+      context: ./services/order
+      additional_contexts:
+        proto: ./proto
+      args:
+        VERSION: ${ORDER_VERSION:-${VERSION:-v1}}
+    environment:
+      <<: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./alembic.ini:/release/alembic.ini:ro
+      - ./migrations:/release/migrations:ro
+    command: ["alembic", "-c", "/release/alembic.ini", "upgrade", "head"]
+
+  order:
+    <<: *app
+    image: ${ORDER_IMAGE:-releaseweaver-sample-order}:${ORDER_VERSION:-${VERSION:-v1}}
+    build: *order-build
+    depends_on: *app-dependencies
+    environment:
+      <<: *app-env
+      SERVICE_NAME: order
+      VERSION: ${ORDER_VERSION:-${VERSION:-v1}}
+      MAX_ORDER_TOTAL_CENTS: ${MAX_ORDER_TOTAL_CENTS:-10000000}
+    ports:
+      - "127.0.0.1:${ORDER_PORT:-0}:8000"
+
+  payment:
+    <<: *app
+    image: ${PAYMENT_IMAGE:-releaseweaver-sample-payment}:${PAYMENT_VERSION:-${VERSION:-v1}}
+    build:
+      context: ./services/payment
+      additional_contexts:
+        proto: ./proto
+      args:
+        VERSION: ${PAYMENT_VERSION:-${VERSION:-v1}}
+    depends_on: *app-dependencies
+    environment:
+      <<: *app-env
+      SERVICE_NAME: payment
+      VERSION: ${PAYMENT_VERSION:-${VERSION:-v1}}
+      CONSUMER_GROUP: ${PAYMENT_CONSUMER_GROUP:-payment-service}
+    ports:
+      - "127.0.0.1:${PAYMENT_PORT:-0}:8000"
+
+  notification:
+    <<: *app
+    image: ${NOTIFICATION_IMAGE:-releaseweaver-sample-notification}:${NOTIFICATION_VERSION:-${VERSION:-v1}}
+    build:
+      context: ./services/notification
+      additional_contexts:
+        proto: ./proto
+      args:
+        VERSION: ${NOTIFICATION_VERSION:-${VERSION:-v1}}
+    depends_on: *app-dependencies
+    environment:
+      <<: *app-env
+      SERVICE_NAME: notification
+      VERSION: ${NOTIFICATION_VERSION:-${VERSION:-v1}}
+      CONSUMER_GROUP: ${NOTIFICATION_CONSUMER_GROUP:-notification-service}
+    ports:
+      - "127.0.0.1:${NOTIFICATION_PORT:-0}:8000"
+
+volumes:
+  postgres-data:
+  redpanda-data:

@@ -1,0 +1,35 @@
+[project]
+name = "releaseweaver-sample-order"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "confluent-kafka",
+  "fastapi",
+  "grpcio-tools",
+  "protobuf",
+  "psycopg[binary]",
+  "uvicorn",
+  "alembic",
+  "email-validator",
+  "sqlalchemy>=2,<3",
+]
+
+[dependency-groups]
+dev = ["httpx", "pytest", "ruff"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = ["--strict-markers"]
+markers = ["docker: requires Docker Compose"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["app/generated"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

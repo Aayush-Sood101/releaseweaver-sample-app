@@ -1,0 +1,30 @@
+name: Sample app CI
+
+"on":
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        with:
+          version: "0.10.2"
+          python-version: "3.12"
+      - run: ./scripts/gen_proto.sh
+      - run: uv run --project services/order ruff check .
+      - run: uv run --project services/order ruff format --check .
+      - run: |
+          for service in order payment notification; do
+            (cd "services/$service" && uv run --locked pytest -m 'not docker') || exit
+          done
+          uv run --project services/order pytest tests/test_layout.py
