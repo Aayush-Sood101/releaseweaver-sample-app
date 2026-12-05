@@ -17,7 +17,7 @@ def process(config: Config, delivery: Delivery) -> Result:
         deadline = monotonic() + 1
         while True:
             cursor.execute(
-                "SELECT customer_email, status FROM orders WHERE id = %s",
+                "SELECT customer_email, state FROM orders WHERE id = %s",
                 (delivery.order_id,),
             )
             row = cursor.fetchone()

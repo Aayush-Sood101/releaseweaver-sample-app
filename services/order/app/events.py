@@ -42,6 +42,7 @@ class Publisher:
             order_id=str(order.id),
             total_cents=order.total_cents,
             created_at_ms=int(order.created_at.timestamp() * 1000),
+            currency="USD",
         )
         delivered: list[KafkaError | None] = []
 

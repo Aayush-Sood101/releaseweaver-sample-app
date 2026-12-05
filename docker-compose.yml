@@ -72,13 +72,13 @@ services:
       --topic-config retention.ms=604800000 --if-not-exists -X brokers=redpanda:9092
 
   migrate:
-    image: ${ORDER_IMAGE:-releaseweaver-sample-order}-migrate:${ORDER_VERSION:-${VERSION:-v1}}
+    image: ${ORDER_IMAGE:-releaseweaver-sample-order}-migrate:${ORDER_VERSION:-${VERSION:-local}}
     build: &order-build
       context: ./services/order
       additional_contexts:
         proto: ./proto
       args:
-        VERSION: ${ORDER_VERSION:-${VERSION:-v1}}
+        VERSION: ${ORDER_VERSION:-${VERSION:-local}}
     environment:
       <<: *app-env
     depends_on:
@@ -91,49 +91,49 @@ services:
 
   order:
     <<: *app
-    image: ${ORDER_IMAGE:-releaseweaver-sample-order}:${ORDER_VERSION:-${VERSION:-v1}}
+    image: ${ORDER_IMAGE:-releaseweaver-sample-order}:${ORDER_VERSION:-${VERSION:-local}}
     build: *order-build
     depends_on: *app-dependencies
     environment:
       <<: *app-env
       SERVICE_NAME: order
-      VERSION: ${ORDER_VERSION:-${VERSION:-v1}}
+      VERSION: ${ORDER_VERSION:-${VERSION:-local}}
       MAX_ORDER_TOTAL_CENTS: ${MAX_ORDER_TOTAL_CENTS:-10000000}
     ports:
       - "127.0.0.1:${ORDER_PORT:-0}:8000"
 
   payment:
     <<: *app
-    image: ${PAYMENT_IMAGE:-releaseweaver-sample-payment}:${PAYMENT_VERSION:-${VERSION:-v1}}
+    image: ${PAYMENT_IMAGE:-releaseweaver-sample-payment}:${PAYMENT_VERSION:-${VERSION:-local}}
     build:
       context: ./services/payment
       additional_contexts:
         proto: ./proto
       args:
-        VERSION: ${PAYMENT_VERSION:-${VERSION:-v1}}
+        VERSION: ${PAYMENT_VERSION:-${VERSION:-local}}
     depends_on: *app-dependencies
     environment:
       <<: *app-env
       SERVICE_NAME: payment
-      VERSION: ${PAYMENT_VERSION:-${VERSION:-v1}}
+      VERSION: ${PAYMENT_VERSION:-${VERSION:-local}}
       CONSUMER_GROUP: ${PAYMENT_CONSUMER_GROUP:-payment-service}
     ports:
       - "127.0.0.1:${PAYMENT_PORT:-0}:8000"
 
   notification:
     <<: *app
-    image: ${NOTIFICATION_IMAGE:-releaseweaver-sample-notification}:${NOTIFICATION_VERSION:-${VERSION:-v1}}
+    image: ${NOTIFICATION_IMAGE:-releaseweaver-sample-notification}:${NOTIFICATION_VERSION:-${VERSION:-local}}
     build:
       context: ./services/notification
       additional_contexts:
         proto: ./proto
       args:
-        VERSION: ${NOTIFICATION_VERSION:-${VERSION:-v1}}
+        VERSION: ${NOTIFICATION_VERSION:-${VERSION:-local}}
     depends_on: *app-dependencies
     environment:
       <<: *app-env
       SERVICE_NAME: notification
-      VERSION: ${NOTIFICATION_VERSION:-${VERSION:-v1}}
+      VERSION: ${NOTIFICATION_VERSION:-${VERSION:-local}}
       CONSUMER_GROUP: ${NOTIFICATION_CONSUMER_GROUP:-notification-service}
     ports:
       - "127.0.0.1:${NOTIFICATION_PORT:-0}:8000"

@@ -6,4 +6,5 @@ message OrderCreated {
   string order_id = 1;
   int64 total_cents = 2;
   int64 created_at_ms = 3;
+  string currency = 4;
 }

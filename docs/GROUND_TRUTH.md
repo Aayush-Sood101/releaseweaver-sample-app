@@ -39,3 +39,23 @@ Run the scenarios with `uv run --project services/order pytest tests/e2e -m dock
 ## Base verification
 
 The final base configuration passed all nine Docker scenarios twice. The twenty-order workload produced twenty rows in each application table and no consumer parse or processing errors. The broker reported three partitions and `retention.ms=604800000`. The crafted field-4 message produced a notification, logged the unknown field at Payment, and created no payment. Both consumers rejected malformed bytes and continued processing. Tests also verified a clean consumer exit, restart replay, rollback on a broker outage, retry after a database outage, reversible migrations, and independent Compose projects.
+
+## Head release and naive rollout results
+
+The head renames `orders.status` to `orders.state`, emits Protobuf string field 4 (`currency`), and updates Payment and Notification to handle the release. Order still returns the API field `status`. The committed OpenAPI file matched the base byte for byte.
+
+| Demonstration | Observed outcome |
+|---|---|
+| NR-1, schema first | The migration reached `0004_rename_status`. Head Order returned HTTP 201 and head Payment created one row. Base Notification logged `processing_error` with `column "status" does not exist` and created zero rows. Downgrading restored the `status` column and preserved the order. |
+| NR-2, producer first | The base stack kept its original schema. The crafted publisher added string field 4 to a payload for a seeded order. Base Payment logged `event_rejected` with `unknown Protobuf fields: 4` and created zero rows. Base Notification created one row. |
+
+NR-1 upgrades Order along with the migration so the API can use the renamed column. It upgrades Payment to isolate the Notification failure. NR-2 uses a crafted publisher so the head ORM does not have to write to the old schema.
+
+Run the demonstrations from the head checkout with a separate base checkout:
+
+```sh
+git worktree add --detach ../releaseweaver-sample-v1 v1
+uv run --project services/order python tests/e2e/naive_rollout.py ../releaseweaver-sample-v1
+```
+
+The complete head stack passed all nine Docker scenarios, including the migration round trip and recovery tests.
